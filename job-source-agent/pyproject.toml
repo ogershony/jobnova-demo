@@ -1,0 +1,28 @@
+[project]
+name = "job-source-agent"
+version = "0.1.0"
+description = "LLM-powered agent that discovers company career pages and open positions"
+requires-python = ">=3.11"
+dependencies = [
+    "python-jobspy>=1.1.70",
+    "langchain>=0.3.0",
+    "langchain-openai>=0.3.0",
+    "langchain-community>=0.3.0",
+    "langgraph>=1.0.0",
+    "playwright>=1.40.0",
+    "lxml>=5.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+markers = [
+    "integration: live tests requiring API keys and network (deselect with '-m not integration')",
+]

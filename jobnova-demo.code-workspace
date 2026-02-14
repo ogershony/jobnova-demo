@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"path": "job-source-agent",
+			"name": "Job Source Agent"
+		},
+
+		{
+			"path": "mock-interview-demo",
+			"name": "Mock Interview Demo"
+		}
+	],
+	"settings": {
+		"python.testing.pytestEnabled": true,
+		"python.testing.unittestEnabled": false
+	}
+}
