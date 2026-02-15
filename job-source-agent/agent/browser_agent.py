@@ -2,8 +2,8 @@ import logging
 from playwright.async_api import async_playwright
 from langchain_openai import ChatOpenAI
 from langchain_core.rate_limiters import InMemoryRateLimiter
+from langchain_core.tools import BaseTool
 from langchain_community.agent_toolkits import PlayWrightBrowserToolkit
-from langchain_community.tools.playwright.utils import create_async_playwright_browser
 from langgraph.prebuilt import create_react_agent
 
 from config import (
@@ -22,6 +22,20 @@ _rate_limiter = InMemoryRateLimiter(
 )
 
 
+def _wrap_tool_with_error_handling(tool: BaseTool) -> BaseTool:
+    """Patch a tool's async run to catch Playwright errors and return them as strings."""
+    original_arun = tool._arun
+
+    async def safe_arun(*args, **kwargs):
+        try:
+            return await original_arun(*args, **kwargs)
+        except Exception as e:
+            return f"Error: {e}"
+
+    tool._arun = safe_arun
+    return tool
+
+
 async def find_career_page_and_job(
     company_name: str, company_url: str
 ) -> JobSourceResult:
@@ -34,12 +48,19 @@ async def find_career_page_and_job(
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        context = await browser.new_context()
-        page = await context.new_page()
+        # Pre-create a context with a realistic user-agent so that
+        # aget_current_page (which grabs browser.contexts[0]) uses it.
+        await browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/120.0.0.0 Safari/537.36"
+            ),
+            viewport={"width": 1280, "height": 720},
+        )
 
-        # Create toolkit from the async browser
         toolkit = PlayWrightBrowserToolkit.from_browser(async_browser=browser)
-        tools = toolkit.get_tools()
+        tools = [_wrap_tool_with_error_handling(t) for t in toolkit.get_tools()]
 
         llm = ChatOpenAI(
             model=LLM_MODEL,

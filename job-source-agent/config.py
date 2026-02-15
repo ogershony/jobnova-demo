@@ -11,8 +11,8 @@ LOCATION = "San Francisco, CA"
 MAX_RESULTS = 5
 
 # Agent parameters
-LLM_MODEL = "gpt-4o"
-AGENT_MAX_ITERATIONS = 15
+LLM_MODEL = "gpt-4o-mini"
+AGENT_MAX_ITERATIONS = 30
 
 # Rate limiting & retry parameters
 LLM_MAX_RETRIES = 5                    # Retries on 429/5xx (default is 2)

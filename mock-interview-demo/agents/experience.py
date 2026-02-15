@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -58,7 +59,7 @@ class PastExperienceAgent(Agent):
         userdata.transition_triggered = False
 
         self._timer = StageTimer(self.session, EXPERIENCE_TIMEOUT)
-        self._timer.start(self._on_timeout)
+        self._timer.start(self._on_timeout, is_transition=False)
 
         self._nudge_timer = StageTimer(self.session, EXPERIENCE_WRAPUP_NUDGE)
         self._nudge_timer.start(self._on_wrapup_nudge, is_transition=False)
@@ -76,26 +77,30 @@ class PastExperienceAgent(Agent):
             self._nudge_timer.cancel()
 
     async def _on_timeout(self) -> None:
-        """Timer fallback — wrap up the interview and shut down."""
-        userdata: InterviewState = self.session.userdata
-        userdata.current_stage = InterviewStage.COMPLETED
-
+        """Timer fallback — nudge agent to wrap up, with hard backup shutdown."""
         logger.info("Experience timer fired — wrapping up interview")
-        await self.session.generate_reply(
-            instructions="Time is up for the experience discussion. Wrap up the interview now — "
-            "thank the candidate for their time, give brief encouraging feedback "
-            "on their interview performance, and say a warm goodbye.",
-            allow_interruptions=False,
+        self.session.generate_reply(
+            instructions="Time is up. You must wrap up the interview now — "
+            "finish responding to what the candidate just said, "
+            "give brief encouraging feedback, thank them warmly, "
+            "and say goodbye. Then call end_session."
         )
-        self.session.shutdown()
+        # Hard backup: force shutdown if end_session isn't called within 30s
+        await asyncio.sleep(30)
+        userdata: InterviewState = self.session.userdata
+        if not userdata.transition_triggered:
+            logger.info("Hard shutdown — end_session was never called after timeout")
+            userdata.current_stage = InterviewStage.COMPLETED
+            self.session.shutdown()
 
     async def _on_wrapup_nudge(self) -> None:
         """Nudge timer — prompt the agent to start wrapping up."""
         logger.info("Wrap-up nudge fired — prompting agent to wrap up")
         self.session.generate_reply(
-            instructions="You're running low on time. Smoothly start wrapping up now: "
-            "briefly summarize what the candidate shared, give encouraging feedback, "
-            "thank them, say goodbye, and then call end_session."
+            instructions="You're running low on time. Start wrapping up — but finish responding to "
+            "what the candidate just said first. Then give encouraging feedback, "
+            "thank them, and say goodbye. Only call end_session AFTER you have fully "
+            "delivered your closing remarks out loud."
         )
 
     @function_tool
@@ -125,8 +130,10 @@ class PastExperienceAgent(Agent):
         if count >= 1:
             return (
                 f"Project recorded ({count} so far). "
-                "You've covered enough — start wrapping up the interview. "
-                "Summarize, give feedback, thank them, say goodbye, then call end_session."
+                "You've covered enough projects. Wrap up naturally: "
+                "give the candidate encouraging feedback on their performance, "
+                "thank them warmly, and say goodbye. "
+                "Do NOT call end_session yet — deliver your closing remarks first."
             )
         return "Project recorded."
 
@@ -161,4 +168,5 @@ class PastExperienceAgent(Agent):
         logger.info("Interview completed. Summary: %s", experience_summary)
         logger.info("Projects discussed: %s", userdata.projects_discussed)
 
+        await asyncio.sleep(3)
         self.session.shutdown()
